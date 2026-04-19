@@ -1,0 +1,11 @@
+-- Example analytical queries (run from DuckDB after sync).
+-- Monthly spend per user
+-- SELECT user_id, date_trunc('month', txn_date) AS m, sum(amount) AS spend
+-- FROM fact_transactions
+-- GROUP BY 1, 2;
+
+-- Spend by category
+-- SELECT category, sum(amount) AS spend
+-- FROM fact_transactions
+-- GROUP BY 1
+-- ORDER BY spend DESC;

@@ -1,0 +1,17 @@
+# This app only — keeps envs and artifacts out of other apps and git.
+.venv/
+.env
+.env.*
+!.env.example
+
+*.egg-info/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+*.egg
+
+# Default raw path used by settings (optional: remove if you want data versioned)
+/data/

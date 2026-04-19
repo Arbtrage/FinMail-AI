@@ -6,22 +6,45 @@ End-to-end data pipeline that ingests Gmail messages, extracts transactions, and
 
 ## Table of contents
 
-- [Overview](#overview)
-- [Goals](#goals)
-- [Features](#features)
-- [Tech stack](#tech-stack)
-- [Architecture](#architecture)
-- [Repository layout](#repository-layout)
-- [Example snippets](#example-snippets)
-- [Data model](#data-model)
-- [DAG and service mapping](#dag-and-service-mapping)
-- [Idempotency, checkpoints, and backfills](#idempotency-checkpoints-and-backfills)
-- [Testing](#testing)
-- [Observability](#observability)
-- [CI/CD and deployment](#cicd-and-deployment)
-- [Documentation and resume highlights](#documentation-and-resume-highlights)
-- [4-week roadmap](#4-week-roadmap)
-- [Conclusion](#conclusion)
+- [Gmail Data Engineering Platform](#gmail-data-engineering-platform)
+  - [Table of contents](#table-of-contents)
+  - [Overview](#overview)
+  - [Goals](#goals)
+  - [Features](#features)
+  - [Tech stack](#tech-stack)
+    - [Design notes](#design-notes)
+  - [Architecture](#architecture)
+  - [Repository layout](#repository-layout)
+  - [Example snippets](#example-snippets)
+    - [Docker Compose (illustrative)](#docker-compose-illustrative)
+    - [Airflow DAG (illustrative)](#airflow-dag-illustrative)
+  - [Data model](#data-model)
+  - [DAG and service mapping](#dag-and-service-mapping)
+  - [Idempotency, checkpoints, and backfills](#idempotency-checkpoints-and-backfills)
+  - [Testing](#testing)
+    - [Unit](#unit)
+    - [Integration](#integration)
+    - [Load](#load)
+    - [Synthetic data (sketch)](#synthetic-data-sketch)
+    - [Results template](#results-template)
+  - [Observability](#observability)
+    - [Logging](#logging)
+    - [Metrics (examples)](#metrics-examples)
+    - [Prometheus scrape (illustrative)](#prometheus-scrape-illustrative)
+    - [Alerts (examples)](#alerts-examples)
+    - [Dashboards](#dashboards)
+  - [CI/CD and deployment](#cicd-and-deployment)
+    - [API Dockerfile (illustrative)](#api-dockerfile-illustrative)
+    - [GitOps-style pipeline](#gitops-style-pipeline)
+    - [Configuration](#configuration)
+  - [Documentation and resume highlights](#documentation-and-resume-highlights)
+    - [Resume bullets (templates)](#resume-bullets-templates)
+  - [4-week roadmap](#4-week-roadmap)
+    - [Week 1 — Environment and ingestion prototype](#week-1--environment-and-ingestion-prototype)
+    - [Week 2 — Parsing and OLTP load](#week-2--parsing-and-oltp-load)
+    - [Week 3 — Analytics and sync](#week-3--analytics-and-sync)
+    - [Week 4 — Reliability, observability, testing](#week-4--reliability-observability-testing)
+  - [Conclusion](#conclusion)
 
 ---
 
@@ -125,37 +148,141 @@ Recommended monorepo:
 
 ```text
 gmail-data-platform/
-├── services/
-│   ├── api/                    # Fastify TypeScript
+│
+├── apps/
+│   │
+│   ├── frontend/                     # Next.js / React dashboard
+│   │   ├── components/
+│   │   ├── pages/ / app/
+│   │   ├── services/                 # API calls
+│   │   └── utils/
+│   │
+│   ├── api/                          # Fastify (TypeScript)
 │   │   ├── controllers/
-│   │   │   └── transactionsController.ts
+│   │   │   ├── transactions.controller.ts
+│   │   │   └── analytics.controller.ts
+│   │   │
 │   │   ├── routes/
-│   │   ├── db/                 # Prisma / Drizzle / clients
+│   │   │   ├── transactions.routes.ts
+│   │   │   └── analytics.routes.ts
+│   │   │
+│   │   ├── services/
+│   │   │   ├── transaction.service.ts
+│   │   │   └── analytics.service.ts
+│   │   │
+│   │   ├── repositories/
+│   │   │   ├── postgres.repo.ts
+│   │   │   └── duckdb.repo.ts
+│   │   │
+│   │   ├── db/
+│   │   │   ├── postgres.ts
+│   │   │   └── duckdb.ts
+│   │   │
+│   │   ├── schemas/
 │   │   └── main.ts
-│   ├── ingestion/
-│   │   ├── gmail_client.py
-│   │   ├── checkpoint.py
-│   │   └── storage_writer.py
-│   ├── processing/
-│   │   ├── parser.py
-│   │   ├── validator.py
-│   │   └── loader.py
-│   └── analytics/
-│       ├── sync.py
-│       └── aggregations.py
-├── pipelines/
-│   └── dags/
-│       └── gmail_pipeline.py
-├── shared/
-│   ├── models/
-│   ├── utils/
-│   └── config/
+│   │
+│   ├── data_pipeline/                # 🔥 Core data platform (own pyproject + uv.lock + .venv)
+│   │   │
+│   │   ├── ingestion/
+│   │   │   ├── clients/
+│   │   │   │   └── gmail_client.py
+│   │   │   │
+│   │   │   ├── core/
+│   │   │   │   └── fetch_emails.py
+│   │   │   │
+│   │   │   ├── state/
+│   │   │   │   └── checkpoint.py
+│   │   │   │
+│   │   │   ├── storage/
+│   │   │   │   └── raw_writer.py
+│   │   │   │
+│   │   │   ├── models/
+│   │   │   │   └── email_schema.py
+│   │   │   │
+│   │   │   ├── service.py            # entrypoint for Airflow
+│   │   │   └── __init__.py
+│   │   │
+│   │   ├── processing/
+│   │   │   ├── parsers/
+│   │   │   │   ├── regex_parser.py
+│   │   │   │   └── llm_parser.py
+│   │   │   │
+│   │   │   ├── validators/
+│   │   │   │   └── transaction_validator.py
+│   │   │   │
+│   │   │   ├── transformers/
+│   │   │   │   ├── merchant_normalizer.py
+│   │   │   │   └── category_assigner.py
+│   │   │   │
+│   │   │   ├── loaders/
+│   │   │   │   └── postgres_loader.py
+│   │   │   │
+│   │   │   ├── models/
+│   │   │   │   └── transaction_schema.py
+│   │   │   │
+│   │   │   ├── service.py
+│   │   │   └── __init__.py
+│   │   │
+│   │   ├── analytics/
+│   │   │   ├── sync/
+│   │   │   │   └── postgres_to_duckdb.py
+│   │   │   │
+│   │   │   ├── aggregations/
+│   │   │   │   ├── monthly_spend.py
+│   │   │   │   ├── category_spend.py
+│   │   │   │   └── merchant_summary.py
+│   │   │   │
+│   │   │   ├── queries/
+│   │   │   │   └── analytics_queries.sql
+│   │   │   │
+│   │   │   ├── models/
+│   │   │   │   └── analytics_schema.py
+│   │   │   │
+│   │   │   ├── service.py
+│   │   │   └── __init__.py
+│   │   │
+│   │   ├── common/                  # shared within data_pipeline
+│   │   │   ├── db/
+│   │   │   │   ├── postgres.py
+│   │   │   │   └── duckdb.py
+│   │   │   │
+│   │   │   ├── config/
+│   │   │   │   └── settings.py
+│   │   │   │
+│   │   │   ├── logging/
+│   │   │   │   └── logger.py
+│   │   │   │
+│   │   │   └── utils/
+│   │   │       └── helpers.py
+│   │   │
+│   │   ├── pipelines/               # Airflow DAGs for this app only
+│   │   │   └── dags/
+│   │   │       └── gmail_pipeline.py
+│   │   ├── tests/                   # pytest (``uv run pytest`` from this folder)
+│   │   ├── pyproject.toml
+│   │   ├── uv.lock
+│   │   └── env.example
+│   │
+│   └── ai/                          # future AI layer (optional)
+│       ├── agents/
+│       ├── embeddings/
+│       └── service.py
+│
 ├── infra/
 │   ├── docker/
+│   │   ├── airflow/
+│   │   ├── postgres/
+│   │   └── kafka/ (optional)
+│   │
 │   └── docker-compose.yml
+│
 ├── scripts/
-│   └── generate_data.py
-└── README.md
+│   ├── generate_data.py             # load testing
+│   └── backfill.py
+│
+├── CHANGELOG.md
+├── README.md
+└── .env
 ```
 
 ---
@@ -179,7 +306,7 @@ services:
     image: apache/airflow:3.2.0
     command: ["scheduler"]
     volumes:
-      - ./pipelines/dags:/opt/airflow/dags
+      - ./apps/data_pipeline/pipelines/dags:/opt/airflow/dags
     environment:
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
     depends_on:

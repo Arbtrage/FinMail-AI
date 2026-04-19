@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gmail-data-pipeline"
+version = "0.1.0"
+description = "Gmail data pipeline (ingestion, processing, analytics) for Airflow"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+analytics = ["duckdb>=1.0.0"]
+
+[dependency-groups]
+dev = ["pytest>=7.0"]
+
+# Only ship ``apps.data_pipeline`` — ``apps`` is an implicit namespace (PEP 420) so
+# other repos/apps can add ``apps.<something>`` without sharing this wheel.
+[tool.setuptools.packages.find]
+where = ["../.."]
+include = ["apps.data_pipeline*"]
+namespaces = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["../.."]

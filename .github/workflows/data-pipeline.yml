@@ -1,0 +1,27 @@
+name: data-pipeline
+
+on:
+  push:
+    paths:
+      - "apps/data_pipeline/**"
+      - ".github/workflows/data-pipeline.yml"
+  pull_request:
+    paths:
+      - "apps/data_pipeline/**"
+      - ".github/workflows/data-pipeline.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.6.14"
+
+      - name: Sync (locked) + test
+        working-directory: apps/data_pipeline
+        run: |
+          uv sync --frozen --all-extras --group dev
+          uv run pytest
